@@ -53,6 +53,7 @@ upstream change rebases this branch smaller.
 | Handled-exception, cleanup, and specification-result responses render with `to_asgi_response(app=None)` instead of Litestar's deprecated `app` argument | `zeno.10` wave | PR candidate |
 | An exception handler may answer with a complete `MCPToolResult` (bare, or as a `Response`'s content carrying its status): it reaches the caller as-is, including `structuredContent` and result-level `_meta`; only status, headers and cookies cross the send lifecycle; a result that declares `dev.litestar/retryable` keeps it; resource/prompt `error.data` carries the result beside `statusCode` | `zeno.11` wave | PR candidate |
 | Input gathered before a task starts seeds its first run: with `task_input_before_start`, the synchronous MRTR rounds' `inputResponses` and `requestState` ride `TaskInvocation.input_responses`/`request_state` into the escalated task's first pass instead of being overwritten with `None` (conformance `tasks-mrtr-composition`) | `zeno.12` wave | PR candidate (bugfix) |
+| A raised Litestar `HTTPException` keeps its `extra` in resource and prompt `error.data` (beside `detail` and `statusCode`), as its HTTP response would, so a typed refusal's code reaches the client | `zeno.13` wave | PR candidate (bugfix) |
 
 ## Conformance
 
