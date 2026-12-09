@@ -1989,7 +1989,7 @@ wheels = [
 
 [[package]]
 name = "litestar-mcp"
-version = "0.13.0+zeno.12"
+version = "0.13.0+zeno.13"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },

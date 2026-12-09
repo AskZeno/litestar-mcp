@@ -19,7 +19,9 @@ level* error class defined by the MCP spec, **not** the handler's HTTP status:
 
 The handler's real HTTP status is never dropped: it is preserved in
 ``error.data.statusCode`` so clients can recover the finer signal without the
-server minting non-standard JSON-RPC codes. MCP defines no codes for
+server minting non-standard JSON-RPC codes. A raised Litestar ``HTTPException``
+keeps its ``extra`` in ``error.data.extra``, as its HTTP response would, so a
+typed refusal's machine-readable facts survive a resource or prompt read. MCP defines no codes for
 401/403/409/429, so none are invented here (this deliberately supersedes
 status->code mapping proposals).
 
@@ -29,6 +31,9 @@ this to -32602 (Invalid params).
 """
 
 from typing import TYPE_CHECKING, Any
+
+from litestar.exceptions import SerializationException
+from litestar.serialization import decode_json, encode_json
 
 from litestar_mcp._unmapped import UNMAPPED_STATUS, unmapped_content
 from litestar_mcp.content import MCPToolResult
@@ -52,8 +57,23 @@ def _tool_error_data(err: "MCPToolErrorResult") -> "dict[str, Any]":
 
 
 def _http_refusal_data(err: "HTTPException") -> "dict[str, Any]":
-    # A Litestar HTTPException's detail is written for the client.
-    return {"error": type(err).__name__, "detail": str(err), "statusCode": err.status_code}
+    # A Litestar HTTPException's detail and extra are written for the client, as in its HTTP response.
+    data: dict[str, Any] = {"error": type(err).__name__, "detail": str(err), "statusCode": err.status_code}
+    if err.extra is not None and (extra := _json_value(err.extra)) is not None:
+        data["extra"] = extra
+    return data
+
+
+def _json_value(value: "Any") -> "Any":
+    """*value* as plain JSON, as Litestar's default encoder writes it; ``None`` when that encoder refuses it.
+
+    The JSON-RPC response is encoded after the handler is gone, so a value it
+    cannot encode would turn the whole answer into a bare HTTP 500.
+    """
+    try:
+        return decode_json(encode_json(value))
+    except SerializationException:
+        return None
 
 
 def mcp_error_for_unmapped(message: "str", reference: "str") -> "JSONRPCError":
