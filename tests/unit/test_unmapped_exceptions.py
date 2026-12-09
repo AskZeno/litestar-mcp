@@ -9,7 +9,7 @@ Contract:
     and one ERROR record carries the exception under that reference
 
 Invariants:
-    - A Litestar ``HTTPException`` keeps its client-facing detail.
+    - A Litestar ``HTTPException`` keeps its client-facing detail and extra.
     - ``MCPConfig.tool_exception_result`` renders a tool's content and
       receives the logged reference.
 """
@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 from litestar import Litestar, Request, get, post
-from litestar.exceptions import PermissionDeniedException
+from litestar.exceptions import ClientException, PermissionDeniedException
 from litestar.testing import TestClient
 
 from litestar_mcp import AsyncioTaskBackend, LitestarMCP, MCPConfig, MCPTaskStore, TaskInvocation
@@ -160,6 +160,32 @@ def test_resource_http_exception_keeps_its_detail() -> "None":
 
     assert resp["error"]["message"] == "Resource read failed"
     assert "report is private" in str(resp["error"]["data"])
+
+
+def test_http_exception_extra_reaches_resource_and_prompt_clients_beside_its_detail() -> "None":
+    extra = {"code": "lines_cross_pages", "retryable": False, "pages": [2, 3]}
+
+    def refuse() -> "None":
+        raise ClientException(status_code=422, detail="These lines span pages.", extra=extra)
+
+    @get("/view", mcp_resource="view", sync_to_thread=False)
+    def view() -> "str":
+        refuse()
+        return ""
+
+    @get("/brief", mcp_prompt="brief", sync_to_thread=False)
+    def brief() -> "str":
+        refuse()
+        return ""
+
+    app = Litestar(route_handlers=[view, brief], plugins=[LitestarMCP()], logging_config=None)
+    with TestClient(app=app) as client:
+        resource = _rpc(client, "resources/read", {"uri": "litestar://view"})
+        prompt = _rpc(client, "prompts/get", {"name": "brief"})
+
+    expected = {"error": "ClientException", "detail": "422: These lines span pages.", "statusCode": 422, "extra": extra}
+    assert resource["error"]["data"] == expected
+    assert prompt["error"]["data"] == expected
 
 
 def test_prompt_answers_unmapped_exception_with_its_logged_reference(caplog: "pytest.LogCaptureFixture") -> "None":

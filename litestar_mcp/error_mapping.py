@@ -19,7 +19,9 @@ level* error class defined by the MCP spec, **not** the handler's HTTP status:
 
 The handler's real HTTP status is never dropped: it is preserved in
 ``error.data.statusCode`` so clients can recover the finer signal without the
-server minting non-standard JSON-RPC codes. MCP defines no codes for
+server minting non-standard JSON-RPC codes. A raised Litestar ``HTTPException``
+keeps its ``extra`` in ``error.data.extra``, as its HTTP response would, so a
+typed refusal's machine-readable facts survive a resource or prompt read. MCP defines no codes for
 401/403/409/429, so none are invented here (this deliberately supersedes
 status->code mapping proposals).
 
@@ -52,8 +54,11 @@ def _tool_error_data(err: "MCPToolErrorResult") -> "dict[str, Any]":
 
 
 def _http_refusal_data(err: "HTTPException") -> "dict[str, Any]":
-    # A Litestar HTTPException's detail is written for the client.
-    return {"error": type(err).__name__, "detail": str(err), "statusCode": err.status_code}
+    # A Litestar HTTPException's detail and extra are written for the client, as in its HTTP response.
+    data: dict[str, Any] = {"error": type(err).__name__, "detail": str(err), "statusCode": err.status_code}
+    if err.extra:
+        data["extra"] = err.extra
+    return data
 
 
 def mcp_error_for_unmapped(message: "str", reference: "str") -> "JSONRPCError":
