@@ -18,6 +18,7 @@ import asyncio
 import logging
 import re
 from typing import Any
+from uuid import UUID
 
 import pytest
 from litestar import Litestar, Request, get, post
@@ -186,6 +187,35 @@ def test_http_exception_extra_reaches_resource_and_prompt_clients_beside_its_det
     expected = {"error": "ClientException", "detail": "422: These lines span pages.", "statusCode": 422, "extra": extra}
     assert resource["error"]["data"] == expected
     assert prompt["error"]["data"] == expected
+
+
+class _Opaque:
+    """A value no JSON encoder knows."""
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        pytest.param({}, {}, id="empty-dict"),
+        pytest.param([], [], id="empty-list"),
+        pytest.param(
+            {"file": UUID(int=7)}, {"file": "00000000-0000-0000-0000-000000000007"}, id="encoded-as-litestar-does"
+        ),
+        pytest.param({"value": _Opaque()}, None, id="unencodable-is-left-out"),
+    ],
+)
+def test_http_exception_extra_reaches_the_client_as_json_or_not_at_all(extra: "Any", expected: "Any") -> "None":
+    @get("/view", mcp_resource="view", sync_to_thread=False)
+    def view() -> "str":
+        raise ClientException(status_code=422, detail="Refused.", extra=extra)
+
+    app = Litestar(route_handlers=[view], plugins=[LitestarMCP()], logging_config=None)
+    with TestClient(app=app) as client:
+        resource = _rpc(client, "resources/read", {"uri": "litestar://view"})
+
+    assert resource["id"] == 1
+    assert resource["error"]["data"].get("extra") == expected
+    assert resource["error"]["data"]["detail"] == "422: Refused."
 
 
 def test_prompt_answers_unmapped_exception_with_its_logged_reference(caplog: "pytest.LogCaptureFixture") -> "None":

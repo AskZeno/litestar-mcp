@@ -18,7 +18,9 @@ Recent Updates
         now keeps its ``extra`` in ``error.data``, beside ``detail`` and
         ``statusCode``, as its HTTP response does. Before, the extra was
         dropped, so a typed refusal's machine-readable facts never reached
-        an MCP client reading a resource.
+        an MCP client reading a resource. An empty ``extra`` is kept, and one
+        Litestar's default encoder refuses is left out rather than failing
+        the whole response.
 
     .. change:: seed a task's first run with the input gathered before it started
         :type: bugfix
